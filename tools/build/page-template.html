@@ -1108,6 +1108,7 @@ body.hbanner .top{display:none}
 /* kiểm tra đầu vào: khi đang làm bài và xem kết quả, bỏ dải giới thiệu để câu hỏi lên đầu màn hình */
 .roomv:has(.ptest) > .rhead,.roomv:has(.presult) > .rhead{display:none}
 .ptest,.presult{border-radius:22px}
+/*@ACTORS_CSS@*/
 </style>
 
 <div class="app"><aside class="sidebar" id="side" aria-label="Thanh điều hướng"></aside><div class="col">
@@ -2308,6 +2309,7 @@ function runItems(ex, body, finish) {
     const left = queue.length - qi - 1;
     stage.appendChild(el(`<div class="qhead"><span class="qn">${q.round ? `<span class="redo-tag">🔁 Làm lại câu tương tự</span>` : `Câu ${q.src + 1}/${n0}`}${it.s ? " · " + esc(it.s) : ""}</span>${left > 0 && qi >= n0 ? `<span class="small muted">còn ${left} câu</span>` : ""}</div>`));
     const onDone = () => {
+      A25.react("good");
       st.done = true;
       if (q.round === 0 && r.first == null) r.first = clean1(st);
       r.done = true; if (q.round > 0) r.fixed = true;
@@ -2323,6 +2325,7 @@ function runItems(ex, body, finish) {
       if (q.round === 0) {
         /* sai lần đầu: hiện đáp án đúng 2 giây rồi sang câu tiếp; cuối bài làm lại câu tương tự */
         ctx.onWrong = () => {
+          A25.react("bad");
           if (r.first == null) r.first = false;
           stage.querySelectorAll("button,input").forEach(x => { if (!x.classList.contains("stay")) x.disabled = true; });
           const ans = answerText(L, it);
@@ -2338,6 +2341,7 @@ function runItems(ex, body, finish) {
         /* sai ở lần làm lại: hiện gợi ý, rồi chuyển sang một câu tương tự khác; lặp đến khi đúng */
         ctx.afterWrong = () => {
           if (stage.querySelector(".simbtn")) return;
+          A25.react("bad");
           setTimeout(() => {
             stage.querySelectorAll(".opt,.tok,.inp,.chk").forEach(x => x.disabled = true);
             const b = el(`<button type="button" class="btn primary simbtn">Đã hiểu, làm câu tương tự →</button>`);
@@ -3201,7 +3205,7 @@ function runScene(ex, body, finish) {
   const L = S.lang, lines = ex.lines2, [pA, pB] = ex.people; let i = -1, auto = false, subVi = true, subPy = L === "zh";
   const box = el(`<div class="scene">
     <div class="stage2"><p class="setting">${esc(ex.setting)}</p>
-      <div class="cast2">${sceneSVG(ex.bg, pA, pB, null)}<span class="nm a">${esc(pA)}</span><span class="nm b">${esc(pB || "")}</span></div>
+      <div class="cast2">${A25.stage({ bg: ex.bg, a: pA, b: pB })}<span class="nm a">${esc(pA)}</span><span class="nm b">${esc(pB || "")}</span></div>
       <div class="nowline" aria-live="polite"><p class="muted">Bấm Phát cả cảnh hoặc Câu tiếp để bắt đầu.</p></div></div>
     <div class="row center"><button type="button" class="btn ghost prev">⏮ Câu trước</button><button type="button" class="btn primary playall">${ICON.play} Phát cả cảnh</button><button type="button" class="btn ghost nx">Câu tiếp ⏭</button></div>
     <div class="row center small"><label class="tick"><input type="checkbox" class="cvi" checked> ${L === "zh" ? "Nghĩa (Anh · Việt)" : "Phụ đề tiếng Việt"}</label>${L === "zh" ? `<label class="tick"><input type="checkbox" class="cpy" checked> Bính âm</label>` : ""}</div>
@@ -3214,7 +3218,6 @@ function runScene(ex, body, finish) {
     return `<span class="spk">${esc(l.who)}</span><span class="tx" lang="${L === "zh" ? "zh" : "en"}">${L === "zh" ? glossHTML(l.t, true) : esc(l.t)}</span>${py && subPy ? `<span class="py">${esc(py)}</span>` : ""}${subVi && (l.en || l.vi) ? (L === "zh" ? `<span class="vi">${biHTML(l.en, l.vi)}</span>` : `<span class="vi">${esc(l.vi)}</span>`) : ""}`; }
   function show(k, chain) {
     i = k; const l = lines[i];
-    if (!$(".cast2 > video", box)) $(".cast2 > :first-child", box).outerHTML = sceneSVG(ex.bg, pA, pB, l.who === pA ? 0 : 1);
     box.querySelectorAll(".cast2 .nm").forEach(n => n.classList.toggle("talk", n.classList.contains("a") === (l.who === pA)));
     now.className = "nowline " + (l.who === pA ? "left" : "right");
     now.innerHTML = `<div class="bub2">${lineHTML(l)}</div><button type="button" class="btn ghost small rep">${ICON.play} Nghe lại câu này</button>`;
@@ -3249,13 +3252,15 @@ function runStory(ex, body, finish) {
   let ci = 0, token = 0, newInChap = [];
   const box = el(`<div class="story">
     <div class="stbar"><span class="stcap"></span><div class="stdots" aria-hidden="true"></div><span class="stwords" aria-live="polite">🎧 <b>0</b> từ nghe hiểu</span></div>
+    ${A25.stage({ bg: ex.bg, a: pA, b: ex.people[1] })}
     <p class="setting">${esc(ex.setting)}</p>
     <div class="stlayers" role="group" aria-label="Lớp hiển thị">${zh ? `<button type="button" class="lpy" aria-pressed="true">Bính âm</button>` : ""}<button type="button" class="ltr" aria-pressed="true">${zh ? "Nghĩa Anh · Việt" : "Nghĩa tiếng Việt"}</button></div>
-    <ol class="stlines" aria-live="polite"></ol>
+    <div class="stnow" aria-live="polite"></div>
+    <details class="sttrans"><summary>Xem lại lời thoại</summary><ol class="stlines"></ol></details>
     <p class="stnote" hidden></p>
     <div class="row center"><button type="button" class="btn ghost rep">${ICON.play} Nghe lại chương</button><button type="button" class="btn primary huge nx" disabled>Chương tiếp →</button></div></div>`);
   body.appendChild(box);
-  const ol = $(".stlines", box), nx = $(".nx", box), note = $(".stnote", box), dots = $(".stdots", box), cnt = $(".stwords b", box);
+  const ol = $(".stlines", box), nowBox = $(".stnow", box), nx = $(".nx", box), note = $(".stnote", box), dots = $(".stdots", box), cnt = $(".stwords b", box);
   const total = () => Object.keys(S.heard[L]).length;
   const paintLayers = () => {
     box.classList.toggle("nopy", !S.layers.py); box.classList.toggle("notr", !S.layers.tr);
@@ -3265,7 +3270,15 @@ function runStory(ex, body, finish) {
   const paintCount = bump => { cnt.textContent = total(); if (bump) { const c = cnt.parentNode; c.classList.remove("bump"); void c.offsetWidth; c.classList.add("bump"); } };
   const lineLI = (l, k) => {
     const tr = zh ? biHTML(l.en, l.vi, "span") : (l.vi ? `<span class="mvi" lang="vi">${esc(l.vi)}</span>` : "");
-    return `<li class="stl ${l.who === pA ? "l" : "r"}" data-k="${k}"><span class="spk">${esc(l.who)}</span><div class="stb"><button type="button" class="stplay" aria-label="Nghe lại câu này">${ICON.play}</button><div class="stt"><span class="stx" lang="${zh ? "zh" : "en"}">${zh ? glossHTML(l.t) : esc(l.t)}</span><span class="tr">${tr}</span></div></div></li>`;
+    return `<li class="stl ${l.who === pA ? "l" : "r"}" data-k="${k}">${lineIn(l, tr)}</li>`;
+  };
+  const lineIn = (l, tr) => `<span class="spk">${esc(l.who)}</span><div class="stb"><button type="button" class="stplay" aria-label="Nghe lại câu này">${ICON.play}</button><div class="stt"><span class="stx" lang="${zh ? "zh" : "en"}">${zh ? glossHTML(l.t) : esc(l.t)}</span><span class="tr">${tr}</span></div></div>`;
+  const showNow = l => {
+    const tr = zh ? biHTML(l.en, l.vi, "span") : (l.vi ? `<span class="mvi" lang="vi">${esc(l.vi)}</span>` : "");
+    nowBox.className = "stnow " + (l.who === pA ? "l" : "r");
+    nowBox.innerHTML = `<div class="stl ${l.who === pA ? "l" : "r"}">${lineIn(l, tr)}</div>`;
+    if (zh) bindGloss(nowBox);
+    $(".stplay", nowBox).onclick = () => sayThen(l.t, L, l.who === pA ? 1.05 : 0.85, null, l.who);
   };
   function endChap() {
     save(); paintCount(newInChap.length > 0);
@@ -3279,8 +3292,8 @@ function runStory(ex, body, finish) {
     const l = ch[k]; ol.insertAdjacentHTML("beforeend", lineLI(l, k));
     const li = ol.lastElementChild; if (zh) bindGloss(li);
     $(".stplay", li).onclick = () => sayThen(l.t, L, l.who === pA ? 1.05 : 0.85, null, l.who);
-    try { li.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (e) {}
-    if (!autoOn()) { markWords(l); return reveal(k + 1, my); }
+    showNow(l);
+    if (!autoOn()) { A25.talkWho(l.who, 900); markWords(l); return setTimeout(() => reveal(k + 1, my), 900); }
     sayThen(l.t, L, l.who === pA ? 1.05 : 0.85, () => { if (my !== token) return; markWords(l); reveal(k + 1, my); }, l.who);
   }
   function drawChap() {
@@ -3289,7 +3302,7 @@ function runStory(ex, body, finish) {
     $(".stcap", box).textContent = `Chương ${ci + 1}/${chaps.length}`;
     dots.innerHTML = chaps.map((_, k) => `<i class="${k < ci ? "ok" : k === ci ? "now" : ""}"></i>`).join("");
     $(".setting", box).hidden = ci > 0;
-    ol.innerHTML = ""; note.hidden = true; nx.disabled = true;
+    ol.innerHTML = ""; nowBox.innerHTML = ""; nowBox.className = "stnow"; note.hidden = true; nx.disabled = true;
     nx.textContent = last ? "Xong truyện →" : "Chương tiếp →"; nx.classList.toggle("fin", last);
     paintCount(false); paintLayers();
     const my = token; setTimeout(() => reveal(0, my), 250);
@@ -3938,6 +3951,7 @@ function runRoleplay(ex, body, finish) {
   const log = [], tags = {}, convo = []; let rpWait = false, ti = 0, reveals = 0, firstOk = 0, repairs = 0, prons = [];
   const lz = L === "zh" ? "zh" : "en", voice = rp.partner.split(" · ")[0].split(" ")[0];
   const box = el(`<div class="rp">
+    ${A25.stage({ bg: ex.bg || "office", a: rp.partner, b: "Bạn", mini: true })}
     <div class="rphead">${avatarSVG(rp.partner, 48)}<b>${esc(rp.title)}</b><span class="muted small">${esc(rp.partner)}</span></div>
     <div class="rprole ${sw ? "b" : "a"}"><b>${sw ? "Vai 2 · Bạn là người hỏi thông tin" : "Vai 1 · Bạn là người trả lời, nhận thông tin"}</b><span>${sw ? `Bạn mở lời và hỏi; máy đóng vai người trả lời. Làm theo nhiệm vụ ở mỗi lượt.` : `${esc(voice)} hỏi, bạn trả lời. Xong vai này bạn sẽ đổi sang vai người hỏi.`}</span></div>
     <div class="chat" aria-live="polite"></div>
@@ -4327,6 +4341,7 @@ const THEME = {
 /* ---------- âm báo nhỏ ---------- */
 let AC = null;
 function sfx(kind) {
+  try { A25.react(kind); } catch (e) {}
   if (!S.sound) return;
   try {
     AC = AC || new (window.AudioContext || window.webkitAudioContext)();
@@ -4488,9 +4503,10 @@ function playerShell(main, ex, o) {
   const btWarn = /class="btip warn"/.test(bt);
   const tips = tipsFor(ex.code), more = [ex.rule ? `<div class="rulebox"><p class="eyebrow">Quy tắc cần nhớ</p><p>${ex.rule}</p></div>` : "", !btWarn ? bt : "", tips.length ? `<div class="tipbox"><p class="eyebrow">Làm sao cho hiệu quả</p><ul>${tips.map(s => `<li>${esc(s)}</li>`).join("")}</ul></div>` : ""].filter(Boolean).join("");
   const intro = el(`<div class="intro">
-    <section class="pihero"><header class="phead"><small>${esc(tn)}</small><h1>${esc(ex.title)}</h1><p>${ex.mins ? ex.mins + " phút · " : ""}+${ex.pts} điểm</p></header>${WAVE}</section>
+    <section class="pihero"><header class="phead"><small>${esc(tn)}</small><h1>${esc(ex.title)}</h1><p>${ex.mins ? ex.mins + " phút · " : ""}+${ex.pts} điểm</p></header>
+      ${how.length ? `<p class="pisay">${esc(how[0])}</p>` : ""}<div class="pia">${A25.actor(A25.coachName(), { state: "point" })}</div>${WAVE}</section>
     <button type="button" class="btn primary huge go">${ICON.play} ${done ? "Làm lại" : "Bắt đầu"}</button>
-    ${how.length ? `<div class="rulecard"><h2>Cách làm</h2><ol>${how.map(s => `<li>${esc(s)}</li>`).join("")}</ol></div>` : ""}
+    ${how.length > 1 ? `<details class="rulecard fold"><summary>Cách làm (${how.length} bước)</summary><ol>${how.map(s => `<li>${esc(s)}</li>`).join("")}</ol></details>` : ""}
     ${btWarn ? bt : ""}
     ${done ? `<p class="note">Bạn đã làm xong bài này (+${done.p} điểm). Làm lại để luyện thêm, điểm không cộng lần hai.</p>` : ""}
     ${more ? `<details class="intromore"><summary>Quy tắc, mẹo và lưu ý</summary>${more}</details>` : ""}</div>`);
@@ -4548,7 +4564,7 @@ function finishEx(ex, d, k, sum, body) {
   const nx = next >= 0 ? buildExMeta(d.id, d.ex[next]) : null, got = first ? sc.p + (dayBonus ? 20 : 0) : 0;
   body.innerHTML = "";
   body.appendChild(el(`<div class="endcard">
-    <div class="endhero"><span class="endok" aria-hidden="true">${ICON.check}</span>
+    <div class="endhero"><div class="endwho">${A25.actor(A25.coachName(), { state: "cheer" })}<span class="endok" aria-hidden="true">${ICON.check}</span></div>
       <h2>${allDone && dayBonus ? `Xong ${esc(d.label)}!` : `Xong ${esc(ex.title)}!`}</h2>
       <p class="lead">${esc(praise(sum))}</p>
       <p class="endpts">${first ? `+${got} điểm` : "Đã làm lại · điểm không cộng lần hai"}</p>${WAVE}</div>
@@ -4610,7 +4626,7 @@ function viewReviewRun(main) {
     const today = new Date().toISOString().slice(0, 10), key = S.lang + ":on:" + today;
     if (!S.done[key]) { S.done[key] = { p: 10 }; award("Ôn kho lỗi", 10); }
     save(); renderTop();
-    body.innerHTML = ""; body.appendChild(el(`<div class="endcard"><div class="endhero"><span class="endok" aria-hidden="true">${ICON.check}</span><h2>Ôn xong!</h2>
+    body.innerHTML = ""; body.appendChild(el(`<div class="endcard"><div class="endhero"><div class="endwho">${A25.actor(A25.coachName(), { state: "cheer" })}<span class="endok" aria-hidden="true">${ICON.check}</span></div><h2>Ôn xong!</h2>
       <p class="lead">${list.length - keep.length} câu đã rời kho ôn. ${keep.length ? keep.length + " câu còn lại để ôn tiếp lần sau." : ""}</p><p class="endpts">+10 điểm</p>${WAVE}</div>
       ${endStats(sum, "+10")}
       <div class="endbtns"><a class="btn primary huge" href="#trang-chu">Về Hôm nay</a>${S.review[S.lang].length ? `<div class="row center"><a class="btn ghost" href="#on-tap" onclick="setTimeout(()=>render(),0)">Ôn tiếp</a></div>` : ""}</div></div>`));
@@ -4900,7 +4916,7 @@ function viewHome(main) {
   main.appendChild(el(`<div class="home3">
     <section class="dhome">
       <div class="dhtop"><div style="flex:1;min-width:0"><p class="dhdate">Mức ${S.level} · chuỗi ${calStreak()} ngày · ${fmtPts(S.points)} điểm</p><h1>Chào ${esc(name)}!</h1></div><div class="seg dlang" role="group" aria-label="Ngôn ngữ đang học"><button type="button" data-lang="en" aria-pressed="${S.lang === "en"}">Anh</button><button type="button" data-lang="zh" aria-pressed="${S.lang === "zh"}">Trung</button></div></div>
-      <div class="dhcoach">${coachFace(36)}<p>“${esc(c.lines[line])}”</p><button type="button" class="btn small hear" aria-label="Nghe ${esc(c.name)}">${ICON.sound}</button></div>
+      <div class="dhcoach cha">${A25.actor(c.name, { state: "wave" })}<p>“${esc(c.lines[line])}”</p><button type="button" class="btn small hear" aria-label="Nghe ${esc(c.name)}">${ICON.sound}</button></div>
       ${WAVE}
     </section>
     <section class="dtoday" aria-labelledby="dt-h">
@@ -5394,6 +5410,7 @@ ROOMS["kiem-tra-dau-vao"] = "place";
   };
 })();
 
+/*@ACTORS@*/
 /*@CONNECT@*/
 /*@FUNNEL@*/
 boot();

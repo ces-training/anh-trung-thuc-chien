@@ -71,6 +71,8 @@ def main():
     funnel = open(os.path.join(T, "build", "funnel.js"), encoding="utf-8").read()
     adv = open(os.path.join(T, "build", "adv.js"), encoding="utf-8").read()
     connect = open(os.path.join(T, "build", "connect.js"), encoding="utf-8").read()
+    actors_js = open(os.path.join(T, "build", "actors.js"), encoding="utf-8").read()
+    actors_css = open(os.path.join(T, "build", "actors.css"), encoding="utf-8").read()
 
     # ngân hàng câu kiểm tra đầu vào: id cố định, 4 lựa chọn, đáp án đúng đứng đầu, mỗi mức ≥16 câu, mỗi kỹ năng ≥4 câu, câu nghe có giọng Gemini
     place = load(os.path.join(T, "course", "placement.json")); aud = load(os.path.join(R, "tuan-1", "audio", "index.json"))
@@ -98,6 +100,8 @@ def main():
         "/*@ZHPYDATA@*/": J(zhpy),
         "/*@SITE@*/": J(site),
         "/*@CONNECT@*/": connect,
+        "/*@ACTORS@*/": actors_js,
+        "/*@ACTORS_CSS@*/": actors_css,
         "/*@FUNNEL@*/": adv + "\n" + funnel,
         "/*@PLACEMENT@*/": json.dumps(place, ensure_ascii=False, indent=1),
         "/*@ARTGENERIC@*/": json.dumps(art_generic()),
@@ -107,7 +111,7 @@ def main():
         s = s.replace(k, v)
     if "/*@" in s: sys.exit("DỪNG: còn chỗ điền chưa có dữ liệu: " + re.search(r"/\*@\w+@\*/", s).group(0))
     open(OUT, "w", encoding="utf-8").write(s)
-    sync_landing(site, connect)
+    sync_landing(site, connect, actors_js, actors_css)
     nd = sum(len(main_w["zh"][w]["days"]) for w in weeks)
     print(f"Đã dựng tuan-1/index.html ({len(s.encode('utf-8')) // 1024} KB): tuần {weeks} ({nd} ngày × 2 ngôn ngữ), "
           f"học thử {', '.join(f'{k} ({len(W['days'])} ngày)' for k, W in demo.items())}, {len(hz)} chữ có dữ liệu nét.")
@@ -127,7 +131,7 @@ def art_generic():
     return sorted({k[1] for k, v in use.items() if len(v) >= 3})  # cùng một ngôn ngữ, ≥ 3 từ khác nhau dùng chung một tranh
 
 
-def sync_landing(site, connect=""):
+def sync_landing(site, connect="", actors_js="", actors_css=""):
     """Trang chủ (index.html) dùng chung cấu hình: địa chỉ nhận form, Zalo, ngân hàng, giá."""
     p = os.path.join(R, "index.html"); h = open(p, encoding="utf-8").read(); h0 = h
     q = lambda v: json.dumps(v, ensure_ascii=False)
@@ -149,6 +153,15 @@ def sync_landing(site, connect=""):
     blk = "<!--@CONNECT@-->\n<script>\n" + connect + "\n" + lc + "\n</script>\n<!--/@CONNECT@-->"
     if "<!--@CONNECT@-->" in h: h = re.sub(r"<!--@CONNECT@-->.*?<!--/@CONNECT@-->", lambda m: blk, h, count=1, flags=re.S)
     else: h = h.replace("</body>", blk + "\n</body>", 1)
+    # nhân vật 2.5D ở đầu trang giới thiệu: CSS vào cuối <head>, khung #hero-trio trong ảnh đầu trang, mã vào trước </body>
+    la = open(os.path.join(T, "build", "landing-actors.js"), encoding="utf-8").read().replace("/*@ACTORS@*/", actors_js)
+    css_blk = "<!--@A25CSS-->\n<style>\n" + actors_css + "\n.hero-trio{position:absolute;left:14px;bottom:96px;z-index:1;display:flex;align-items:flex-end;padding:8px 14px 0;border-radius:22px 22px 28px 28px;background:rgba(255,255,255,.9);box-shadow:0 18px 36px -16px rgba(10,20,70,.6);overflow:hidden}\n.hero-trio .aw{margin:0 -6px;filter:none}\n@media (max-width:520px){.hero-trio{left:8px;padding:6px 8px 0}.hero-trio .aw{--aw:76px!important}.hero-trio .aw:last-child{display:none}}\n</style>\n<!--/@A25CSS-->"
+    if "<!--@A25CSS-->" in h: h = re.sub(r"<!--@A25CSS-->.*?<!--/@A25CSS-->", lambda m: css_blk, h, count=1, flags=re.S)
+    else: h = h.replace("</head>", css_blk + "\n</head>", 1)
+    if 'id="hero-trio"' not in h: h = h.replace('      <div class="float f1">', '      <div class="hero-trio" id="hero-trio" aria-hidden="true"></div>\n      <div class="float f1">', 1)
+    blk2 = "<!--@A25-->\n<script>\n" + la + "\n</script>\n<!--/@A25-->"
+    if "<!--@A25-->" in h: h = re.sub(r"<!--@A25-->.*?<!--/@A25-->", lambda m: blk2, h, count=1, flags=re.S)
+    else: h = h.replace("</body>", blk2 + "\n</body>", 1)
     if h != h0: open(p, "w", encoding="utf-8").write(h); print("Đã cập nhật trang chủ theo tools/site.json.")
 
 
