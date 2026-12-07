@@ -1,6 +1,11 @@
 <!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Anh – Trung Thực Chiến · Học trên web</title><link rel="canonical" href="https://ces-training.github.io/anh-trung-thuc-chien/tuan-1/"><link rel="icon" href="../favicon.svg" type="image/svg+xml">
-<style>body{padding-bottom:env(safe-area-inset-bottom)}</style></head><body><link rel="preconnect" href="https://fonts.googleapis.com">
+<style>body{padding-bottom:env(safe-area-inset-bottom)}/* tài khoản học viên (account.js) */
+.acctcard h3{margin:18px 0 6px;font-size:17px}
+.acctcard .row{margin-top:12px}
+.acctcard .mvout{margin-top:12px}
+.acctcard .mvlink{font-size:14px}
+</style></head><body><link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;700&display=swap">
 <style>
@@ -3966,6 +3971,40 @@ const KEY = "anh-trung-tuan-1";
 let S = { lang: "en", level: 1, points: 0, ledger: [], review: { en: [], zh: [] }, done: {}, daily: {} };
 try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(S, JSON.parse(raw)); } catch (e) {}
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+const S_FRESH = () => ({ lang: "en", level: 1, points: 0, ledger: [], review: { en: [], zh: [] }, done: {}, daily: {} });
+
+/* ---------- tài khoản học viên: link riêng "#tk=<dữ liệu>.<mã kiểm>" do CES cấp (python3 tools/tao_tai_khoan.py) ----------
+   Dữ liệu nằm trong link (không có máy chủ): mã HV, tên, Zalo, lộ trình GV xếp cho từng ngôn ngữ, gói, hạn (trống = không giới hạn).
+   Mở link: lưu tài khoản vào máy, mở gói, xếp thẳng lộ trình, điền sẵn tên, Zalo; rồi xoá dữ liệu khỏi thanh địa chỉ.
+   Mã kiểm chỉ chặn sửa link nhầm, không phải khoá bảo mật (như khoá tuần 2 trên trình duyệt). */
+const ACCT_SALT = "ces-atc-tk1";
+function acctSum(s) { let h = 2166136261; for (const c of ACCT_SALT + s) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; } return h.toString(36); }
+function b64uEnc(bytes) { let s = ""; for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192)); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+function b64uDec(s) { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+const ACCT_NEVER = 8.64e15;
+function applyAcctLink() {
+  const m = location.hash.match(/^#tk=([A-Za-z0-9_-]+)\.([a-z0-9]+)/); if (!m) return;
+  const clean = () => { try { history.replaceState(null, "", location.pathname + location.search + "#trang-chu"); } catch (e) { location.hash = "#trang-chu"; } };
+  let a = null; try { if (acctSum(m[1]) === m[2]) a = JSON.parse(new TextDecoder().decode(b64uDec(m[1]))); } catch (e) {}
+  if (!a || a.v !== 1 || !a.id) { S.acctMsg = "Link tài khoản bị thiếu hoặc sai. Bạn nhắn Zalo CES để được gửi lại link."; clean(); return; }
+  const first = !S.acct || S.acct.id !== a.id;
+  if (S.acct && S.acct.id !== a.id) {
+    if (!confirm(`Máy này đang dùng tài khoản ${S.acct.name || S.acct.id}. Chuyển sang tài khoản ${a.n || a.id}? Tiến độ của tài khoản cũ sẽ bị xoá khỏi máy này.`)) { clean(); return; }
+    S = S_FRESH();
+  }
+  const t = {}; ["zh", "en"].forEach(L => { if (a.t && a.t[L]) t[L] = a.t[L]; }); const langs = Object.keys(t);
+  S.acct = { id: a.id, name: a.n || "", contact: a.z || "", tracks: t, plan: a.p || "Học viên CES", until: a.u || "", at: (S.acct && S.acct.at) || new Date().toISOString() };
+  S.profile = Object.assign({ gender: a.g || null, coach: a.g === "m" ? "vy" : "khang" }, S.profile || {}, { name: a.n || (S.profile && S.profile.name) || "bạn" });
+  S.me = Object.assign(S.me || {}, { id: a.id }, a.n ? { name: a.n } : {}, a.z ? { contact: a.z } : {});
+  S.plan = { name: S.acct.plan, until: a.u ? new Date(a.u + "T23:59:59+07:00").getTime() : ACCT_NEVER, acct: a.id };
+  S.trial = S.trial || {};
+  langs.forEach(L => { const p = S.trial[L]; S.trial[L] = { track: t[L], via: "gv", tested: true, used: Array.from(new Set(((p && p.used) || []).concat([t[L]]))), done: false, at: (p && p.track === t[L] && p.at) || Date.now() }; });
+  if (langs.length && (first || !langs.includes(S.lang))) S.lang = langs[0];
+  if (a.n || a.z) try { localStorage.setItem("atc-me", JSON.stringify({ name: a.n || "", contact: a.z || "" })); } catch (e) {}
+  S.acctMsg = `Chào ${(a.n || "bạn").trim().split(/\s+/).pop()}! Tài khoản học viên CES đã mở trên máy này.`; S.acctNew = 1;
+  save(); clean(); return true;
+}
+applyAcctLink();
 
 /* ---------- tiện ích ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -9034,7 +9073,7 @@ function form(body) {
   body.innerHTML = `<section class="card2"><h2>1 · Thông tin của bạn</h2>
     <div class="pform2">
       <label class="fl">Họ tên<input class="inp" id="pname" autocomplete="name" value="${esc(P.name || pr.name || "")}"></label>
-      <label class="fl">Số Zalo hoặc điện thoại (để CES nhắn tư vấn)<input class="inp" id="pcontact" autocomplete="tel" value="${esc(P.contact || "")}"></label>
+      <label class="fl">Số Zalo hoặc điện thoại (để CES nhắn tư vấn)<input class="inp" id="pcontact" autocomplete="tel" value="${esc(P.contact || (S.me && S.me.contact) || "")}"></label>
       <fieldset class="fl"><legend>Bạn muốn kiểm tra</legend><div class="seg big" id="plang"><button type="button" data-v="zh">Tiếng Trung</button><button type="button" data-v="en">Tiếng Anh</button></div></fieldset>
       <div id="pprev"></div>
       <fieldset class="fl"><legend>Mục tiêu chính</legend><div class="seg big wrap" id="pgoal"><button type="button" data-v="Đi làm">Đi làm</button><button type="button" data-v="Du học">Du học</button><button type="button" data-v="Thi chứng chỉ">Thi chứng chỉ</button><button type="button" data-v="Giao tiếp, du lịch">Giao tiếp, du lịch</button></div></fieldset>
@@ -9245,7 +9284,7 @@ ROOMS["kiem-tra-dau-vao"] = "place";
     if (r.v === "place") { stopAudio(); renderTop(); renderSide(); navAdd(); const main = $("#main"); main.innerHTML = ""; viewPlace(main); applyPhotos(main); scrollTo(0, 0); return; }
     r0(); navAdd();
     if (r.v === "road") { const m = $("#main .roomv"); if (m) { const h = m.querySelector(".rhead"); h.insertAdjacentHTML("afterend", `<section class="card2 pcta"><div><h2>Chưa biết bắt đầu từ đâu?</h2><p>Làm bài kiểm tra đầu vào 15–20 phút để được xếp đúng lộ trình.</p></div><a class="btn primary" href="#kiem-tra-dau-vao">${ICON.play} Kiểm tra đầu vào</a></section>` + tracksHTML()); m.querySelectorAll(".tracks [data-l]").forEach(a => a.onclick = () => { S.lang = a.dataset.l; save(); if (typeof trialOf === "function" && !trialOf(a.dataset.l)) setTrial(a.dataset.l, a.dataset.pick, "self"); }); } }
-    if (r.v === "home") { const h = $("#main"); const first = h && h.firstElementChild; const P = S.place; if (first) first.insertAdjacentHTML("afterend", P && P.result ? `<section class="card2 pcta"><div><h2>Trình độ của bạn: ${esc(P.result.levelName)}</h2><p>Lộ trình phù hợp: ${esc(trackOf(P.lang, P.result.track).name)} (${esc(trackOf(P.lang, P.result.track).lv)}).</p></div><a class="btn ghost" href="#kiem-tra-dau-vao">Xem kết quả</a></section>` : `<section class="card2 pcta"><div><h2>Bạn mới đến?</h2><p>Làm bài kiểm tra đầu vào 15–20 phút để được xếp đúng trình độ và học thử ngay.</p></div><a class="btn primary" href="#kiem-tra-dau-vao">${ICON.play} Kiểm tra đầu vào</a></section>`); }
+    if (r.v === "home") { const h = $("#main"); const first = h && h.firstElementChild; const P = S.place; if (first) first.insertAdjacentHTML("afterend", P && P.result ? `<section class="card2 pcta"><div><h2>Trình độ của bạn: ${esc(P.result.levelName)}</h2><p>Lộ trình phù hợp: ${esc(trackOf(P.lang, P.result.track).name)} (${esc(trackOf(P.lang, P.result.track).lv)}).</p></div><a class="btn ghost" href="#kiem-tra-dau-vao">Xem kết quả</a></section>` : S.acct ? "" : `<section class="card2 pcta"><div><h2>Bạn mới đến?</h2><p>Làm bài kiểm tra đầu vào 15–20 phút để được xếp đúng trình độ và học thử ngay.</p></div><a class="btn primary" href="#kiem-tra-dau-vao">${ICON.play} Kiểm tra đầu vào</a></section>`); }
   };
 })();
 
@@ -9695,7 +9734,7 @@ function viewPlans(main) {
     const mine = orderOf("goi");
     main.innerHTML = "";
     main.appendChild(el(`<div class="roomv">
-      ${roomHead("room-career", "Học tiếp", planActive() ? "Gói học của bạn đang mở" : "Chọn gói để học tiếp từ tuần 2", planActive() ? `${esc(S.plan.name || "Gói học")} còn hạn đến ${ddmm(new Date(S.plan.until))}.` : "Tuần 1 và các tuần học thử luôn mở. Từ tuần 2, bài học mở cho học viên có gói.")}
+      ${roomHead("room-career", "Học tiếp", planActive() ? "Gói học của bạn đang mở" : "Chọn gói để học tiếp từ tuần 2", planActive() ? `${esc(S.plan.name || "Gói học")} ${S.plan.until >= ACCT_NEVER ? "không giới hạn thời gian" : "còn hạn đến " + ddmm(new Date(S.plan.until))}.` : "Tuần 1 và các tuần học thử luôn mở. Từ tuần 2, bài học mở cho học viên có gói.")}
       ${mine && mine.status !== "Đã thu" ? `<section class="card2">${payBox(mine)}</section>` : ""}
       <section class="card2"><div class="seg" role="group" aria-label="Kỳ thanh toán"><button type="button" data-b="month" aria-pressed="${bill === "month"}">Theo tháng</button><button type="button" data-b="term" aria-pressed="${bill === "term"}">Trọn 16 tuần · tiết kiệm hơn</button></div>
         <div class="plans">${PLANS.map(p => `<div class="plan${p.best ? " best" : ""}${pick === p.k ? " on" : ""}">${p.best ? `<span class="pill star">Được chọn nhiều nhất</span>` : ""}<h3>${esc(p.name)}</h3><p class="small muted">${esc(p.sub)}</p>
@@ -9880,6 +9919,92 @@ function learnSummary() {
     else if ((n >= 8 || days >= 3) && !planActive() && (h === "#trang-chu" || h === ""))
       CESConnect.nudge("hoc-deu", { title: `Bạn đã học ${n} bài${days >= 2 ? " trong " + days + " ngày" : ""}`, text: "CES có thể xem cách bạn học và gợi ý lộ trình, gói học phù hợp nhịp của bạn. Tư vấn miễn phí qua Zalo.", form: { topic: "Tư vấn gói học trả phí", source: "lời mời: học đều" } });
   }, 5000);
+})();
+
+/* ---------- tài khoản học viên (link riêng do CES cấp) + chuyển tiến độ sang máy khác ----------
+   Phần đọc link "#tk=" nằm ngay sau chỗ nạp trạng thái trong page-template.html (applyAcctLink), để chạy trước lần vẽ đầu.
+   Ở đây: báo khi mở link, xếp "Học tiếp" vào đúng lộ trình GV xếp, thẻ tài khoản trong phòng Tôi,
+   và "#chuyen=<mã>.<mã kiểm>": mang cả tiến độ học sang máy khác (chưa có máy chủ nên tiến độ nằm trên từng máy). */
+const acctTrack = L => { const id = S.acct && S.acct.tracks && S.acct.tracks[L]; return id ? trackOf(L, id) : null; };
+const acctTrackName = L => { const t = acctTrack(L); return t ? `${L === "zh" ? "Tiếng Trung" : "Tiếng Anh"} · ${t.name} (${t.lv})` : ""; };
+
+/* "Học tiếp" đi vào lộ trình GV xếp: lộ trình có tuần học thử riêng (demo) thì lấy bài từ các ngày của lộ trình đó, kể cả tuần 2 */
+{
+  const _nextUp = nextUp;
+  nextUp = function () {
+    const t = acctTrack(S.lang);
+    if (t && t.demo) {
+      for (const d of DEMO_DAYS.filter(x => x.demo === t.demo)) { const k = d.ex.findIndex(c => !S.done[exKey(d.id, c)]); if (k >= 0) return { d, k }; }
+      return null;
+    }
+    return _nextUp();
+  };
+}
+
+/* ---------- đóng gói, mở gói tiến độ ---------- */
+const MOVE_SKIP = ["sentRows", "statusAt", "acctMsg", "acctNew"];
+async function packState() {
+  const o = {}; Object.keys(S).forEach(k => { if (!MOVE_SKIP.includes(k)) o[k] = S[k]; });
+  let bytes = new TextEncoder().encode(JSON.stringify(o)), z = "j";
+  if (window.CompressionStream) try { bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer()); z = "z"; } catch (e) {}
+  const code = z + b64uEnc(bytes); return code + "." + acctSum(code);
+}
+async function unpackState(code, sum) {
+  if (acctSum(code) !== sum) throw new Error("sum");
+  let bytes = b64uDec(code.slice(1));
+  if (code[0] === "z") bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
+  const o = JSON.parse(new TextDecoder().decode(bytes)); if (!o || typeof o !== "object" || !o.done) throw new Error("data"); return o;
+}
+const pageBase = () => location.href.split("#")[0];
+async function importMove() {
+  const m = location.hash.match(/^#chuyen=([jz][A-Za-z0-9_-]+)\.([a-z0-9]+)/); if (!m) return;
+  try { history.replaceState(null, "", pageBase() + "#trang-chu"); } catch (e) {}
+  let o = null; try { o = await unpackState(m[1], m[2]); } catch (e) { toast("Link chuyển tiến độ bị thiếu hoặc sai. Bạn tạo lại link ở máy cũ nhé."); render(); return; }
+  const here = Object.keys(S.done || {}).length, there = Object.keys(o.done || {}).length;
+  if (here && !confirm(`Thay tiến độ trên máy này (${here} bài) bằng tiến độ chuyển sang (${there} bài)?`)) { render(); return; }
+  S = Object.assign(S_FRESH(), o); save();
+  if (S.me && (S.me.name || S.me.contact)) try { localStorage.setItem("atc-me", JSON.stringify({ name: S.me.name || "", contact: S.me.contact || "" })); } catch (e) {}
+  try { sessionStorage.setItem("attc-started", "1"); } catch (e) {}
+  document.querySelectorAll(".gate").forEach(x => x.remove());
+  track("day", { day: `Chuyển tiến độ sang máy mới (${there} bài)`, doneN: there });
+  location.hash = "#trang-chu"; render(); toast(`Đã chuyển xong: ${there} bài, ${fmtPts(S.points)} điểm.`);
+}
+addEventListener("hashchange", () => {
+  if (/^#tk=/.test(location.hash)) { if (applyAcctLink()) acctHello(); render(); }
+  else if (/^#chuyen=/.test(location.hash)) importMove();
+});
+function acctHello() {
+  if (S.acctMsg) { const msg = S.acctMsg; delete S.acctMsg; save(); setTimeout(() => toast(msg), 600); }
+  if (S.acctNew) { delete S.acctNew; save(); track("day", { day: `Vào bằng tài khoản CES (${["zh", "en"].map(acctTrackName).filter(Boolean).join("; ")})`, doneN: Object.keys(S.done).length }); }
+}
+acctHello(); importMove();
+
+/* ---------- trang Hôm nay và phòng Tôi ---------- */
+(function () {
+  const r0 = render;
+  render = function () {
+    r0();
+    if (!S.acct) return;
+    const r = parseRoute(), main = $("#main");
+    if (r.v === "home") {
+      const first = main && main.firstElementChild, t = acctTrack(S.lang), nu = nextUp();
+      if (first && t) first.insertAdjacentHTML("afterend", `<section class="card2 pcta acctcta"><div><h2>Lộ trình giáo viên xếp cho bạn</h2><p>${esc(acctTrackName(S.lang))}${t.note ? ". " + esc(t.note) : ""}</p></div>${nu ? `<a class="btn primary" href="#${nu.d.id}-bai-${nu.k + 1}">${ICON.play} Học tiếp</a>` : `<a class="btn ghost" href="#lo-trinh">Xem lộ trình</a>`}</section>`);
+    }
+    if (r.v === "me") {
+      const st = $(".dstats", main); if (!st) return;
+      const A = S.acct, until = S.plan && S.plan.until >= ACCT_NEVER ? "không giới hạn thời gian" : S.plan ? "đến " + new Date(S.plan.until).toLocaleDateString("vi-VN") : "";
+      st.insertAdjacentHTML("afterend", `<section class="card2 acctcard"><h2>Tài khoản học viên CES</h2>
+        <ul class="facts"><li>Mã học viên: <b>${esc(A.id)}</b></li><li>Gói: <b>${esc(A.plan)}</b>${until ? " · " + until : ""}</li>${["zh", "en"].filter(acctTrack).map(L => `<li>Lộ trình GV xếp: <b>${esc(acctTrackName(L))}</b></li>`).join("")}</ul>
+        <h3>Học trên máy khác</h3>
+        <p class="small">Tiến độ học lưu trên máy này. Muốn học tiếp trên điện thoại hoặc máy tính khác: tạo link bên dưới, gửi sang máy kia (Zalo cho chính mình, email…), rồi mở link bằng <b>Chrome</b> hoặc <b>Safari</b> trên máy kia.</p>
+        <div class="row"><button type="button" class="btn primary mvmake">Tạo link chuyển tiến độ</button></div>
+        <div class="mvout" hidden><label class="fl">Link chuyển tiến độ<input class="inp mvlink" readonly></label><div class="row"><button type="button" class="btn primary mvcopy">Chép link</button></div>
+        <p class="small muted">Link chứa toàn bộ tiến độ hiện tại, chỉ gửi cho chính bạn. Học thêm trên máy này thì tạo link mới.</p></div></section>`);
+      const out = $(".mvout", main), inp = $(".mvlink", main);
+      $(".mvmake", main).onclick = async () => { inp.value = pageBase() + "#chuyen=" + await packState(); out.hidden = false; inp.select(); };
+      $(".mvcopy", main).onclick = async () => { let ok = false; try { await navigator.clipboard.writeText(inp.value); ok = true; } catch (e) { inp.select(); try { ok = document.execCommand("copy"); } catch (e2) {} } toast(ok ? "Đã chép link. Dán vào Zalo hoặc email gửi cho chính bạn." : "Bạn chọn và chép link trong ô nhé."); };
+    }
+  };
 })();
 
 boot();

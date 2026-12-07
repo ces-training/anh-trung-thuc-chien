@@ -1,6 +1,11 @@
 <!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Anh – Trung Thực Chiến · Học trên web</title><link rel="canonical" href="https://ces-training.github.io/anh-trung-thuc-chien/tuan-1/"><link rel="icon" href="../favicon.svg" type="image/svg+xml">
-<style>body{padding-bottom:env(safe-area-inset-bottom)}</style></head><body><link rel="preconnect" href="https://fonts.googleapis.com">
+<style>body{padding-bottom:env(safe-area-inset-bottom)}/* tài khoản học viên (account.js) */
+.acctcard h3{margin:18px 0 6px;font-size:17px}
+.acctcard .row{margin-top:12px}
+.acctcard .mvout{margin-top:12px}
+.acctcard .mvlink{font-size:14px}
+</style></head><body><link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;700&display=swap">
 <style>
@@ -2040,6 +2045,40 @@ const KEY = "anh-trung-tuan-1";
 let S = { lang: "en", level: 1, points: 0, ledger: [], review: { en: [], zh: [] }, done: {}, daily: {} };
 try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(S, JSON.parse(raw)); } catch (e) {}
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+const S_FRESH = () => ({ lang: "en", level: 1, points: 0, ledger: [], review: { en: [], zh: [] }, done: {}, daily: {} });
+
+/* ---------- tài khoản học viên: link riêng "#tk=<dữ liệu>.<mã kiểm>" do CES cấp (python3 tools/tao_tai_khoan.py) ----------
+   Dữ liệu nằm trong link (không có máy chủ): mã HV, tên, Zalo, lộ trình GV xếp cho từng ngôn ngữ, gói, hạn (trống = không giới hạn).
+   Mở link: lưu tài khoản vào máy, mở gói, xếp thẳng lộ trình, điền sẵn tên, Zalo; rồi xoá dữ liệu khỏi thanh địa chỉ.
+   Mã kiểm chỉ chặn sửa link nhầm, không phải khoá bảo mật (như khoá tuần 2 trên trình duyệt). */
+const ACCT_SALT = "ces-atc-tk1";
+function acctSum(s) { let h = 2166136261; for (const c of ACCT_SALT + s) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; } return h.toString(36); }
+function b64uEnc(bytes) { let s = ""; for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192)); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+function b64uDec(s) { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+const ACCT_NEVER = 8.64e15;
+function applyAcctLink() {
+  const m = location.hash.match(/^#tk=([A-Za-z0-9_-]+)\.([a-z0-9]+)/); if (!m) return;
+  const clean = () => { try { history.replaceState(null, "", location.pathname + location.search + "#trang-chu"); } catch (e) { location.hash = "#trang-chu"; } };
+  let a = null; try { if (acctSum(m[1]) === m[2]) a = JSON.parse(new TextDecoder().decode(b64uDec(m[1]))); } catch (e) {}
+  if (!a || a.v !== 1 || !a.id) { S.acctMsg = "Link tài khoản bị thiếu hoặc sai. Bạn nhắn Zalo CES để được gửi lại link."; clean(); return; }
+  const first = !S.acct || S.acct.id !== a.id;
+  if (S.acct && S.acct.id !== a.id) {
+    if (!confirm(`Máy này đang dùng tài khoản ${S.acct.name || S.acct.id}. Chuyển sang tài khoản ${a.n || a.id}? Tiến độ của tài khoản cũ sẽ bị xoá khỏi máy này.`)) { clean(); return; }
+    S = S_FRESH();
+  }
+  const t = {}; ["zh", "en"].forEach(L => { if (a.t && a.t[L]) t[L] = a.t[L]; }); const langs = Object.keys(t);
+  S.acct = { id: a.id, name: a.n || "", contact: a.z || "", tracks: t, plan: a.p || "Học viên CES", until: a.u || "", at: (S.acct && S.acct.at) || new Date().toISOString() };
+  S.profile = Object.assign({ gender: a.g || null, coach: a.g === "m" ? "vy" : "khang" }, S.profile || {}, { name: a.n || (S.profile && S.profile.name) || "bạn" });
+  S.me = Object.assign(S.me || {}, { id: a.id }, a.n ? { name: a.n } : {}, a.z ? { contact: a.z } : {});
+  S.plan = { name: S.acct.plan, until: a.u ? new Date(a.u + "T23:59:59+07:00").getTime() : ACCT_NEVER, acct: a.id };
+  S.trial = S.trial || {};
+  langs.forEach(L => { const p = S.trial[L]; S.trial[L] = { track: t[L], via: "gv", tested: true, used: Array.from(new Set(((p && p.used) || []).concat([t[L]]))), done: false, at: (p && p.track === t[L] && p.at) || Date.now() }; });
+  if (langs.length && (first || !langs.includes(S.lang))) S.lang = langs[0];
+  if (a.n || a.z) try { localStorage.setItem("atc-me", JSON.stringify({ name: a.n || "", contact: a.z || "" })); } catch (e) {}
+  S.acctMsg = `Chào ${(a.n || "bạn").trim().split(/\s+/).pop()}! Tài khoản học viên CES đã mở trên máy này.`; S.acctNew = 1;
+  save(); clean(); return true;
+}
+applyAcctLink();
 
 /* ---------- tiện ích ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -5179,7 +5218,7 @@ function form(body) {
   body.innerHTML = `<section class="card2"><h2>1 · Thông tin của bạn</h2>
     <div class="pform2">
       <label class="fl">Họ tên<input class="inp" id="pname" autocomplete="name" value="${esc(P.name || pr.name || "")}"></label>
-      <label class="fl">Số Zalo hoặc điện thoại (để CES nhắn tư vấn)<input class="inp" id="pcontact" autocomplete="tel" value="${esc(P.contact || "")}"></label>
+      <label class="fl">Số Zalo hoặc điện thoại (để CES nhắn tư vấn)<input class="inp" id="pcontact" autocomplete="tel" value="${esc(P.contact || (S.me && S.me.contact) || "")}"></label>
       <fieldset class="fl"><legend>Bạn muốn kiểm tra</legend><div class="seg big" id="plang"><button type="button" data-v="zh">Tiếng Trung</button><button type="button" data-v="en">Tiếng Anh</button></div></fieldset>
       <div id="pprev"></div>
       <fieldset class="fl"><legend>Mục tiêu chính</legend><div class="seg big wrap" id="pgoal"><button type="button" data-v="Đi làm">Đi làm</button><button type="button" data-v="Du học">Du học</button><button type="button" data-v="Thi chứng chỉ">Thi chứng chỉ</button><button type="button" data-v="Giao tiếp, du lịch">Giao tiếp, du lịch</button></div></fieldset>
@@ -5390,7 +5429,7 @@ ROOMS["kiem-tra-dau-vao"] = "place";
     if (r.v === "place") { stopAudio(); renderTop(); renderSide(); navAdd(); const main = $("#main"); main.innerHTML = ""; viewPlace(main); applyPhotos(main); scrollTo(0, 0); return; }
     r0(); navAdd();
     if (r.v === "road") { const m = $("#main .roomv"); if (m) { const h = m.querySelector(".rhead"); h.insertAdjacentHTML("afterend", `<section class="card2 pcta"><div><h2>Chưa biết bắt đầu từ đâu?</h2><p>Làm bài kiểm tra đầu vào 15–20 phút để được xếp đúng lộ trình.</p></div><a class="btn primary" href="#kiem-tra-dau-vao">${ICON.play} Kiểm tra đầu vào</a></section>` + tracksHTML()); m.querySelectorAll(".tracks [data-l]").forEach(a => a.onclick = () => { S.lang = a.dataset.l; save(); if (typeof trialOf === "function" && !trialOf(a.dataset.l)) setTrial(a.dataset.l, a.dataset.pick, "self"); }); } }
-    if (r.v === "home") { const h = $("#main"); const first = h && h.firstElementChild; const P = S.place; if (first) first.insertAdjacentHTML("afterend", P && P.result ? `<section class="card2 pcta"><div><h2>Trình độ của bạn: ${esc(P.result.levelName)}</h2><p>Lộ trình phù hợp: ${esc(trackOf(P.lang, P.result.track).name)} (${esc(trackOf(P.lang, P.result.track).lv)}).</p></div><a class="btn ghost" href="#kiem-tra-dau-vao">Xem kết quả</a></section>` : `<section class="card2 pcta"><div><h2>Bạn mới đến?</h2><p>Làm bài kiểm tra đầu vào 15–20 phút để được xếp đúng trình độ và học thử ngay.</p></div><a class="btn primary" href="#kiem-tra-dau-vao">${ICON.play} Kiểm tra đầu vào</a></section>`); }
+    if (r.v === "home") { const h = $("#main"); const first = h && h.firstElementChild; const P = S.place; if (first) first.insertAdjacentHTML("afterend", P && P.result ? `<section class="card2 pcta"><div><h2>Trình độ của bạn: ${esc(P.result.levelName)}</h2><p>Lộ trình phù hợp: ${esc(trackOf(P.lang, P.result.track).name)} (${esc(trackOf(P.lang, P.result.track).lv)}).</p></div><a class="btn ghost" href="#kiem-tra-dau-vao">Xem kết quả</a></section>` : S.acct ? "" : `<section class="card2 pcta"><div><h2>Bạn mới đến?</h2><p>Làm bài kiểm tra đầu vào 15–20 phút để được xếp đúng trình độ và học thử ngay.</p></div><a class="btn primary" href="#kiem-tra-dau-vao">${ICON.play} Kiểm tra đầu vào</a></section>`); }
   };
 })();
 

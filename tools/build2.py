@@ -71,6 +71,7 @@ def main():
     funnel = open(os.path.join(T, "build", "funnel.js"), encoding="utf-8").read()
     adv = open(os.path.join(T, "build", "adv.js"), encoding="utf-8").read()
     connect = open(os.path.join(T, "build", "connect.js"), encoding="utf-8").read()
+    account = open(os.path.join(T, "build", "account.js"), encoding="utf-8").read()   # tài khoản học viên (link riêng) + chuyển tiến độ
 
     # ngân hàng câu kiểm tra đầu vào: id cố định, 4 lựa chọn, đáp án đúng đứng đầu, mỗi mức ≥16 câu, mỗi kỹ năng ≥4 câu, câu nghe có giọng Gemini
     place = load(os.path.join(T, "course", "placement.json")); aud = load(os.path.join(R, "tuan-1", "audio", "index.json"))
@@ -98,7 +99,7 @@ def main():
         "/*@ZHPYDATA@*/": J(zhpy),
         "/*@SITE@*/": J(site),
         "/*@CONNECT@*/": connect,
-        "/*@FUNNEL@*/": adv + "\n" + funnel,
+        "/*@FUNNEL@*/": adv + "\n" + funnel + "\n" + account,
         "/*@PLACEMENT@*/": json.dumps(place, ensure_ascii=False, indent=1),
         "/*@ARTGENERIC@*/": json.dumps(art_generic()),
     }

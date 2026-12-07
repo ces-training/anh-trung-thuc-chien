@@ -139,7 +139,7 @@ function viewPlans(main) {
     const mine = orderOf("goi");
     main.innerHTML = "";
     main.appendChild(el(`<div class="roomv">
-      ${roomHead("room-career", "Học tiếp", planActive() ? "Gói học của bạn đang mở" : "Chọn gói để học tiếp từ tuần 2", planActive() ? `${esc(S.plan.name || "Gói học")} còn hạn đến ${ddmm(new Date(S.plan.until))}.` : "Tuần 1 và các tuần học thử luôn mở. Từ tuần 2, bài học mở cho học viên có gói.")}
+      ${roomHead("room-career", "Học tiếp", planActive() ? "Gói học của bạn đang mở" : "Chọn gói để học tiếp từ tuần 2", planActive() ? `${esc(S.plan.name || "Gói học")} ${S.plan.until >= ACCT_NEVER ? "không giới hạn thời gian" : "còn hạn đến " + ddmm(new Date(S.plan.until))}.` : "Tuần 1 và các tuần học thử luôn mở. Từ tuần 2, bài học mở cho học viên có gói.")}
       ${mine && mine.status !== "Đã thu" ? `<section class="card2">${payBox(mine)}</section>` : ""}
       <section class="card2"><div class="seg" role="group" aria-label="Kỳ thanh toán"><button type="button" data-b="month" aria-pressed="${bill === "month"}">Theo tháng</button><button type="button" data-b="term" aria-pressed="${bill === "term"}">Trọn 16 tuần · tiết kiệm hơn</button></div>
         <div class="plans">${PLANS.map(p => `<div class="plan${p.best ? " best" : ""}${pick === p.k ? " on" : ""}">${p.best ? `<span class="pill star">Được chọn nhiều nhất</span>` : ""}<h3>${esc(p.name)}</h3><p class="small muted">${esc(p.sub)}</p>
